@@ -331,8 +331,8 @@ def collect_preflight_checks(
             detail="install uv: https://docs.astral.sh/uv/getting-started/installation/",
         ),
         PreflightCheck(
-            label="rsconnect CLI",
-            passed=shutil.which("rsconnect") is not None,
+            label="Posit CLI",
+            passed=shutil.which("posit") is not None,
             detail=(
                 "run this command with: "
                 "uv run --locked --group dev scripts/deploy_shiny.py"
@@ -371,12 +371,13 @@ def print_preflight_checks(checks: list[PreflightCheck]) -> None:
 
 def build_deploy_command(
     deployment_type: DeploymentType,
-    rsconnect_executable: str,
+    posit_executable: str,
     target: DeploymentTarget = DeploymentTarget.DEV,
 ) -> list[str]:
-    """Build the rsconnect argument list without invoking a shell."""
+    """Build the Posit CLI argument list without invoking a shell."""
     command = [
-        rsconnect_executable,
+        posit_executable,
+        "connect",
         "deploy",
         "shiny",
         "--title",
@@ -401,10 +402,11 @@ def build_deploy_command(
     return command
 
 
-def build_manifest_command(rsconnect_executable: str) -> list[str]:
+def build_manifest_command(posit_executable: str) -> list[str]:
     """Build the automated deployment manifest command from the same bundle."""
     return [
-        rsconnect_executable,
+        posit_executable,
+        "connect",
         "write-manifest",
         "shiny",
         "--overwrite",
@@ -450,14 +452,15 @@ def run_command(command: list[str]) -> int:
 
 
 def describe_deployment_target(
-    rsconnect_executable: str,
+    posit_executable: str,
     target: DeploymentTarget,
 ) -> str | None:
     """Validate the existing Connect content and return its HTTPS URL."""
     try:
         completed = subprocess.run(
             [
-                rsconnect_executable,
+                posit_executable,
+                "connect",
                 "content",
                 "describe",
                 "--guid",
@@ -469,7 +472,7 @@ def describe_deployment_target(
             text=True,
         )
     except OSError as error:
-        print(f"Unable to start {Path(rsconnect_executable).name}: {error}")
+        print(f"Unable to start {Path(posit_executable).name}: {error}")
         return None
 
     if completed.returncode != 0:
@@ -560,11 +563,11 @@ def main(arguments: Sequence[str] = ()) -> int:
         if any(not check.passed for check in checks):
             print("\nManifest cannot be created.")
             return 1
-        rsconnect_executable = shutil.which("rsconnect")
-        if rsconnect_executable is None:
-            print("rsconnect is not available.")
+        posit_executable = shutil.which("posit")
+        if posit_executable is None:
+            print("The Posit CLI is not available.")
             return 1
-        return run_command(build_manifest_command(rsconnect_executable))
+        return run_command(build_manifest_command(posit_executable))
 
     environment_sources = load_deployment_environment(
         use_dotenv_file=options.use_dotenv_file
@@ -589,22 +592,23 @@ def main(arguments: Sequence[str] = ()) -> int:
         print("Deployment cancelled.")
         return 0
 
-    rsconnect_executable = shutil.which("rsconnect")
-    if rsconnect_executable is None:  # Guarded by the preflight checks.
-        print("rsconnect is no longer available.")
+    posit_executable = shutil.which("posit")
+    if posit_executable is None:  # Guarded by the preflight checks.
+        print("The Posit CLI is no longer available.")
         return 1
 
     content_url: str | None = None
     if deployment_type is DeploymentType.REDEPLOY:
         print("\nChecking the Posit Connect deployment target...")
-        content_url = describe_deployment_target(rsconnect_executable, options.target)
+        content_url = describe_deployment_target(posit_executable, options.target)
         if content_url is None:
             print("Connect pre-deployment check failed; deployment was not started.")
             return 1
     else:
         print("\nChecking the Posit Connect connection...")
         check_command = [
-            rsconnect_executable,
+            posit_executable,
+            "connect",
             "details",
             "--server",
             os.environ["CONNECT_SERVER"],
@@ -618,7 +622,7 @@ def main(arguments: Sequence[str] = ()) -> int:
     deploy_status = run_command(
         build_deploy_command(
             deployment_type,
-            rsconnect_executable,
+            posit_executable,
             options.target,
         )
     )
