@@ -99,7 +99,8 @@ complete successfully.
 
 Consult the
 [official Posit Connect publishing documentation](https://docs.posit.co/connect/user/publishing-cli/)
-before using `rsconnect`.
+before using the Posit CLI (`posit connect`). The helper uses the CLI from the
+locked development dependencies.
 
 The interactive deployment helper loads `.env` automatically. Values in `.env`
 override variables already set in the current environment, making `.env` the

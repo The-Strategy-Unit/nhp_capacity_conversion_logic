@@ -57,10 +57,10 @@ def test_manifest_and_manual_deployment_use_the_same_bundle(
     monkeypatch.setattr(deploy, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(deploy, "BUNDLE_FILES", ("app.py",))
 
-    manual_command = deploy.build_deploy_command(deploy.DeploymentType.NEW, "rsconnect")
-    manifest_command = deploy.build_manifest_command("rsconnect")
+    manual_command = deploy.build_deploy_command(deploy.DeploymentType.NEW, "posit")
+    manifest_command = deploy.build_manifest_command("posit")
 
-    assert manifest_command[:3] == ["rsconnect", "write-manifest", "shiny"]
+    assert manifest_command[:4] == ["posit", "connect", "write-manifest", "shiny"]
     assert manual_command[manual_command.index("--exclude=**") :] == [
         "--exclude=**",
         ".",
@@ -80,7 +80,7 @@ def test_manifest_and_manual_deployment_use_the_same_bundle(
         (True, False, "capacity-conversion source files"),
     ],
 )
-def test_manifest_stops_before_rsconnect_for_missing_bundle_input(
+def test_manifest_stops_before_posit_for_missing_bundle_input(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     mocker,
@@ -115,7 +115,7 @@ def test_manifest_runs_without_loading_deployment_environment(
     (tmp_path / "app.py").touch()
     monkeypatch.setattr(deploy, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(deploy, "BUNDLE_FILES", ("app.py",))
-    mocker.patch.object(deploy.shutil, "which", return_value="/bin/rsconnect")
+    mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
     load_environment = mocker.patch.object(deploy, "load_deployment_environment")
     run_command = mocker.patch.object(deploy, "run_command", return_value=0)
 
@@ -123,7 +123,8 @@ def test_manifest_runs_without_loading_deployment_environment(
     load_environment.assert_not_called()
     run_command.assert_called_once_with(
         [
-            "/bin/rsconnect",
+            "/bin/posit",
+            "connect",
             "write-manifest",
             "shiny",
             "--overwrite",
@@ -470,7 +471,7 @@ def test_preflight_reports_missing_tools_and_bundle_files(
     }
 
     assert checks["uv CLI"].passed is False
-    assert checks["rsconnect CLI"].passed is False
+    assert checks["Posit CLI"].passed is False
     assert checks["deployment bundle files"].passed is False
     assert checks["capacity-conversion source files"].passed is False
 
@@ -518,10 +519,12 @@ def test_build_deploy_command(
     for env_var in deploy.RUNTIME_ENV_VARS:
         monkeypatch.setenv(env_var, "configured")
 
-    command = deploy.build_deploy_command(deployment_type, "rsconnect", target)
+    command = deploy.build_deploy_command(deployment_type, "posit", target)
 
-    assert command[:3] == ["rsconnect", "deploy", "shiny"]
-    assert command[3:5] == ["--title", expected_title]
+    assert command[:4] == ["posit", "connect", "deploy", "shiny"]
+    assert command[4:6] == ["--title", expected_title]
+    requirements_index = command.index("--requirements-file")
+    assert command[requirements_index + 1] == "requirements.txt"
     assert all(option in command for option in expected_option)
     assert "secret-api-key" not in command
     exclude_index = command.index("--exclude=**")
@@ -566,11 +569,11 @@ def test_main_checks_connection_then_deploys(mocker) -> None:
     )
     mocker.patch.object(deploy, "print_preflight_checks")
     mocker.patch.object(deploy, "confirm_deployment", return_value=True)
-    mocker.patch.object(deploy.shutil, "which", return_value="/bin/rsconnect")
+    mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
     mocker.patch.object(
         deploy,
         "build_deploy_command",
-        return_value=["/bin/rsconnect", "deploy"],
+        return_value=["/bin/posit", "connect", "deploy"],
     )
     run_command = mocker.patch.object(deploy, "run_command", side_effect=[0, 0])
 
@@ -578,13 +581,14 @@ def test_main_checks_connection_then_deploys(mocker) -> None:
     assert run_command.call_args_list == [
         call(
             [
-                "/bin/rsconnect",
+                "/bin/posit",
+                "connect",
                 "details",
                 "--server",
                 "https://connect.example.test",
             ]
         ),
-        call(["/bin/rsconnect", "deploy"]),
+        call(["/bin/posit", "connect", "deploy"]),
     ]
 
 
@@ -606,13 +610,14 @@ def test_main_stops_when_connection_check_fails(mocker) -> None:
     )
     mocker.patch.object(deploy, "print_preflight_checks")
     mocker.patch.object(deploy, "confirm_deployment", return_value=True)
-    mocker.patch.object(deploy.shutil, "which", return_value="/bin/rsconnect")
+    mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
     run_command = mocker.patch.object(deploy, "run_command", return_value=1)
 
     assert deploy.main() == 1
     run_command.assert_called_once_with(
         [
-            "/bin/rsconnect",
+            "/bin/posit",
+            "connect",
             "details",
             "--server",
             "https://connect.example.test",
@@ -644,14 +649,15 @@ def test_describe_deployment_target_returns_validated_content_url(
 
     assert (
         deploy.describe_deployment_target(
-            "/bin/rsconnect",
+            "/bin/posit",
             deploy.DeploymentTarget.PROD,
         )
         == "https://connect.example.test/content/app-guid/"
     )
     run.assert_called_once_with(
         [
-            "/bin/rsconnect",
+            "/bin/posit",
+            "connect",
             "content",
             "describe",
             "--guid",
@@ -747,7 +753,7 @@ def test_describe_deployment_target_rejects_invalid_descriptions(
 
     assert (
         deploy.describe_deployment_target(
-            "/bin/rsconnect",
+            "/bin/posit",
             deploy.DeploymentTarget.PROD,
         )
         is None
@@ -910,11 +916,11 @@ def test_main_supports_non_interactive_production_redeployment(
     )
     mocker.patch.object(deploy, "print_preflight_checks")
     confirm_deployment = mocker.patch.object(deploy, "confirm_deployment")
-    mocker.patch.object(deploy.shutil, "which", return_value="/bin/rsconnect")
+    mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
     build_deploy_command = mocker.patch.object(
         deploy,
         "build_deploy_command",
-        return_value=["/bin/rsconnect", "deploy"],
+        return_value=["/bin/posit", "connect", "deploy"],
     )
     describe_deployment_target = mocker.patch.object(
         deploy,
@@ -945,14 +951,14 @@ def test_main_supports_non_interactive_production_redeployment(
     confirm_deployment.assert_not_called()
     build_deploy_command.assert_called_once_with(
         deploy.DeploymentType.REDEPLOY,
-        "/bin/rsconnect",
+        "/bin/posit",
         deploy.DeploymentTarget.PROD,
     )
     describe_deployment_target.assert_called_once_with(
-        "/bin/rsconnect",
+        "/bin/posit",
         deploy.DeploymentTarget.PROD,
     )
-    run_command.assert_called_once_with(["/bin/rsconnect", "deploy"])
+    run_command.assert_called_once_with(["/bin/posit", "connect", "deploy"])
     verify_deployed_application.assert_called_once_with(
         "https://connect.example.test/content/app-guid/"
     )
