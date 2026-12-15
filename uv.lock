@@ -1521,7 +1521,7 @@ wheels = [
 
 [[package]]
 name = "rsconnect-python"
-version = "1.30.0"
+version = "1.34.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -1529,12 +1529,11 @@ dependencies = [
     { name = "pip" },
     { name = "pyjwt" },
     { name = "semver" },
-    { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/89/f39d015ed2f93b87f91ded62a2a9d9bbbf0b68bbc014869e670acd396889/rsconnect_python-1.30.0.tar.gz", hash = "sha256:cec4effe8267ca6a153f64c859bf72090d6bef006bca3b5b55371c767751bef0", size = 148054, upload-time = "2026-07-16T10:40:27.717Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/f5/a0c991399ab4a27c46f5d2ac7d2bb1241c4bbf6e23edb3c7c6938dc4c961/rsconnect_python-1.34.1.tar.gz", hash = "sha256:d6a85750294c653518d3f7eae2007dc0a216d440d9b47836549e424e61aaeacb", size = 231266, upload-time = "2026-11-19T17:24:38.338Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/91/71/47804f7921725184e7c48ed092720039584c9a3e7afb3ddd488e265df5d5/rsconnect_python-1.30.0-py3-none-any.whl", hash = "sha256:1446643dbd3ce0a0489c28913334149c732eaa6448a99ae038d69153f3662303", size = 170470, upload-time = "2026-07-16T10:40:26.031Z" },
+    { url = "https://files.pythonhosted.org/packages/74/0b/8c61002f1e227124048080f7647ffe5b2eb372bc85196e3cf755e3e83c61/rsconnect_python-1.34.1-py3-none-any.whl", hash = "sha256:d20fc9f1d913cd2d34de41a9911ee99a201e6681923865477c2d59fce26181da", size = 252919, upload-time = "2026-11-19T17:24:36.683Z" },
 ]
 
 [[package]]
