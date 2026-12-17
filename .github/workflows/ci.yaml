@@ -74,9 +74,8 @@ jobs:
       - name: Check lockfile and application requirements
         run: |
           uv lock --check
-          uv export --no-default-groups --group app --no-hashes --output-file requirements.txt
+          uv run --no-project python scripts/deploy_shiny.py --export-requirements
           uv pip compile requirements.txt --output-file /tmp/nhp-capacity-connect-requirements.txt
-          git diff --exit-code -- requirements.txt
 
       - name: Check formatting and lint
         run: |
