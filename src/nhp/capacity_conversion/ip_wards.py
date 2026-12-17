@@ -325,8 +325,7 @@ def calculate_ip_wards_capacity(
         )
         capacity_df.loc[:, "output"] = assumptions_dict["output"]
         capacity_df = capacity_df.set_index("output", append=True)
-        capacity_df.index = capacity_df.index.droplevel("measure")
-        results_list.append(capacity_df)
+        results_list.append(capacity_df.droplevel("measure"))
     return pd.concat(results_list)
 
 

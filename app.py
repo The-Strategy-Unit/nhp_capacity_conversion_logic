@@ -214,18 +214,14 @@ def _functional_aggregation_choices(
 ) -> dict[str, str]:
     """Create newest-first GUID-to-label choices for a model-run dropdown."""
     choices: dict[str, str] = {}
-    ordered_aggregations = functional_aggregations.sort_values(
+    run_details = functional_aggregations[["guid", "create_datetime"]]
+    ordered_runs = run_details.sort_values(
         "create_datetime",
         ascending=False,
     )
-    for _, functional_aggregation in ordered_aggregations.iterrows():
-        create_datetime = cast(
-            pd.Timestamp,
-            functional_aggregation["create_datetime"],
-        )
-        guid = cast(str, functional_aggregation["guid"])
-        run_time = create_datetime.strftime("%d %b %Y, %H:%M UTC")
-        choices[guid] = run_time
+    for guid, create_datetime in ordered_runs.itertuples(index=False, name=None):
+        run_time = cast(pd.Timestamp, create_datetime).strftime("%d %b %Y, %H:%M UTC")
+        choices[cast(str, guid)] = run_time
     return choices
 
 
