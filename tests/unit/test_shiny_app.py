@@ -185,10 +185,10 @@ def test_functional_aggregation_choices_are_newest_first():
 
     result = app._functional_aggregation_choices(functional_aggregations)
 
-    assert result == {
-        "guid-newer": "18 Aug 2026, 09:05 UTC",
-        "guid-123": "17 Aug 2026, 14:37 UTC",
-    }
+    assert list(result.items()) == [
+        ("guid-newer", "18 Aug 2026, 09:05 UTC"),
+        ("guid-123", "17 Aug 2026, 14:37 UTC"),
+    ]
 
 
 @pytest.mark.parametrize(
