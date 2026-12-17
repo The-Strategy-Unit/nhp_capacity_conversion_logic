@@ -253,3 +253,6 @@ pyrightconfig.json
 
 # Results folder
 results/
+
+# Generated Posit Connect dependencies
+/requirements.txt

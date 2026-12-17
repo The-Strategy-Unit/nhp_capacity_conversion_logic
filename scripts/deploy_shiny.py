@@ -19,10 +19,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from dotenv import dotenv_values, load_dotenv
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = PROJECT_ROOT / ".env"
+CONNECT_REQUIREMENTS = "requirements.txt"
 
 CONNECT_ENV_VARS = (
     "CONNECT_SERVER",
@@ -57,7 +56,7 @@ BUNDLE_FILES = (
     "_brand.yml",
     "README.md",
     "pyproject.toml",
-    "requirements.txt",
+    CONNECT_REQUIREMENTS,
     "src/nhp/__init__.py",
     "www/app.css",
     "www/favicon.ico",
@@ -165,6 +164,7 @@ class DeploymentOptions:
     assume_yes: bool
     use_dotenv_file: bool
     write_manifest: bool = False
+    export_requirements: bool = False
 
 
 def parse_deployment_options(arguments: Sequence[str]) -> DeploymentOptions:
@@ -193,10 +193,16 @@ def parse_deployment_options(arguments: Sequence[str]) -> DeploymentOptions:
         action="store_true",
         help="use only the current environment and do not read .env",
     )
-    parser.add_argument(
+    preparation = parser.add_mutually_exclusive_group()
+    preparation.add_argument(
         "--write-manifest",
         action="store_true",
         help="write the Connect manifest using the manual deployment bundle",
+    )
+    preparation.add_argument(
+        "--export-requirements",
+        action="store_true",
+        help="generate requirements.txt from the locked app dependencies",
     )
     parsed = parser.parse_args(arguments)
     return DeploymentOptions(
@@ -205,6 +211,7 @@ def parse_deployment_options(arguments: Sequence[str]) -> DeploymentOptions:
         assume_yes=parsed.yes,
         use_dotenv_file=not parsed.no_dotenv,
         write_manifest=parsed.write_manifest,
+        export_requirements=parsed.export_requirements,
     )
 
 
@@ -213,6 +220,8 @@ def load_deployment_environment(
     use_dotenv_file: bool = True,
 ) -> dict[str, EnvironmentSource]:
     """Load deployment values and record each effective value's source."""
+    from dotenv import dotenv_values, load_dotenv
+
     inherited_environment = set(os.environ)
     dotenv_environment = dotenv_values(dotenv_path=ENV_FILE) if use_dotenv_file else {}
     if use_dotenv_file:
@@ -279,9 +288,11 @@ def choose_deployment_type() -> DeploymentType | None:
 
 
 def bundle_file_checks() -> list[PreflightCheck]:
-    """Check the files shared by manual and automated deployment."""
+    """Check the source files needed to prepare the deployment bundle."""
     missing_bundle_files = [
-        path for path in BUNDLE_FILES if not (PROJECT_ROOT / path).is_file()
+        path
+        for path in BUNDLE_FILES
+        if path != CONNECT_REQUIREMENTS and not (PROJECT_ROOT / path).is_file()
     ]
     checks = [
         PreflightCheck(
@@ -385,7 +396,7 @@ def build_deploy_command(
         "--entrypoint",
         "app:app",
         "--requirements-file",
-        "requirements.txt",
+        CONNECT_REQUIREMENTS,
         "--package-installer",
         "UV",
     ]
@@ -413,7 +424,7 @@ def build_manifest_command(posit_executable: str) -> list[str]:
         "--entrypoint",
         "app:app",
         "--requirements-file",
-        "requirements.txt",
+        CONNECT_REQUIREMENTS,
         "--exclude=**",
         ".",
         *resolve_bundle_files(),
@@ -449,6 +460,24 @@ def run_command(command: list[str]) -> int:
         print(f"Unable to start {Path(command[0]).name}: {error}")
         return 1
     return completed.returncode
+
+
+def export_connect_requirements() -> int:
+    """Generate the Connect requirements from the current lockfile."""
+    return run_command(
+        [
+            "uv",
+            "export",
+            "--locked",
+            "--quiet",
+            "--no-default-groups",
+            "--group",
+            "app",
+            "--no-hashes",
+            "--output-file",
+            CONNECT_REQUIREMENTS,
+        ]
+    )
 
 
 def describe_deployment_target(
@@ -557,6 +586,9 @@ def verify_deployed_application(content_url: str) -> bool:
 def main(arguments: Sequence[str] = ()) -> int:
     """Validate configuration and deploy the Shiny app to Posit Connect."""
     options = parse_deployment_options(arguments)
+    if options.export_requirements:
+        return export_connect_requirements()
+
     if options.write_manifest:
         checks = bundle_file_checks()
         print_preflight_checks(checks)
@@ -567,6 +599,8 @@ def main(arguments: Sequence[str] = ()) -> int:
         if posit_executable is None:
             print("The Posit CLI is not available.")
             return 1
+        if status := export_connect_requirements():
+            return status
         return run_command(build_manifest_command(posit_executable))
 
     environment_sources = load_deployment_environment(
@@ -596,6 +630,9 @@ def main(arguments: Sequence[str] = ()) -> int:
     if posit_executable is None:  # Guarded by the preflight checks.
         print("The Posit CLI is no longer available.")
         return 1
+
+    if status := export_connect_requirements():
+        return status
 
     content_url: str | None = None
     if deployment_type is DeploymentType.REDEPLOY:
