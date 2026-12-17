@@ -6,8 +6,6 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 3
     versioning-strategy: "increase-if-necessary"
-    exclude-paths:
-      - "requirements.txt"
 
   - package-ecosystem: "github-actions"
     directory: "/"

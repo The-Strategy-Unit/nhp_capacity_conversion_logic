@@ -79,16 +79,17 @@ aggregations, reshaping each across all sites before
 capacity conversion. It displays their capacity summaries and includes all
 five activity types in the Excel download.
 
-The Shiny dependencies are in the `app` dependency group. `requirements.txt` is
-generated for Posit Connect and must not be edited manually.
+The Shiny dependencies are in the `app` dependency group. CI and both deployment
+paths generate `requirements.txt` for Posit Connect from `uv.lock`. The export
+is ignored by Git.
 The application entry point composes the Shiny modules in `app_modules/`, where
 the model-run selection, feedback dialog and capacity-results components live.
 
-Regenerate and validate the Connect requirements after changing dependencies:
+To reproduce CI's Connect dependency checks locally, run:
 
 ```console
 uv lock --check
-uv export --no-default-groups --group app --no-hashes --output-file requirements.txt
+uv run --no-project python scripts/deploy_shiny.py --export-requirements
 uv pip compile requirements.txt --output-file /tmp/nhp-capacity-connect-requirements.txt
 ```
 

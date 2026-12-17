@@ -54,11 +54,7 @@ def test_configure_logging(mocker):
     mock_basic_config = mocker.patch(
         "nhp.capacity_conversion.utils.logging.basicConfig"
     )
-    mock_azure_logger = mocker.Mock()
-    mocker.patch(
-        "nhp.capacity_conversion.utils.logging.getLogger",
-        return_value=mock_azure_logger,
-    )
+    mock_set_level = mocker.patch.object(logging.getLogger("azure"), "setLevel")
 
     configure_logging(logging.DEBUG)
 
@@ -67,7 +63,7 @@ def test_configure_logging(mocker):
         format="%(message)s",
         force=True,
     )
-    mock_azure_logger.setLevel.assert_called_once_with(logging.WARNING)
+    mock_set_level.assert_called_once_with(logging.WARNING)
 
 
 def test_connect_to_container(mocker):

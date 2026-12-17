@@ -22,6 +22,18 @@ def _load_deployment_script() -> ModuleType:
 
 
 deploy = _load_deployment_script()
+EXPORT_COMMAND = [
+    "uv",
+    "export",
+    "--locked",
+    "--quiet",
+    "--no-default-groups",
+    "--group",
+    "app",
+    "--no-hashes",
+    "--output-file",
+    "requirements.txt",
+]
 
 
 def test_project_root_is_repository_root() -> None:
@@ -104,7 +116,18 @@ def test_manifest_stops_before_posit_for_missing_bundle_input(
     run_command.assert_not_called()
 
 
-def test_manifest_runs_without_loading_deployment_environment(
+def test_export_requirements_runs_without_loading_deployment_environment(
+    mocker,
+) -> None:
+    load_environment = mocker.patch.object(deploy, "load_deployment_environment")
+    run_command = mocker.patch.object(deploy, "run_command", return_value=0)
+
+    assert deploy.main(["--export-requirements"]) == 0
+    load_environment.assert_not_called()
+    run_command.assert_called_once_with(EXPORT_COMMAND)
+
+
+def test_manifest_exports_requirements_without_loading_deployment_environment(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     mocker,
@@ -114,30 +137,43 @@ def test_manifest_runs_without_loading_deployment_environment(
     (source_directory / "capacity.py").touch()
     (tmp_path / "app.py").touch()
     monkeypatch.setattr(deploy, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(deploy, "BUNDLE_FILES", ("app.py",))
+    monkeypatch.setattr(deploy, "BUNDLE_FILES", ("app.py", "requirements.txt"))
     mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
     load_environment = mocker.patch.object(deploy, "load_deployment_environment")
     run_command = mocker.patch.object(deploy, "run_command", return_value=0)
 
     assert deploy.main(["--write-manifest"]) == 0
     load_environment.assert_not_called()
-    run_command.assert_called_once_with(
-        [
-            "/bin/posit",
-            "connect",
-            "write-manifest",
-            "shiny",
-            "--overwrite",
-            "--entrypoint",
-            "app:app",
-            "--requirements-file",
-            "requirements.txt",
-            "--exclude=**",
-            ".",
-            "app.py",
-            "src/nhp/capacity_conversion/capacity.py",
-        ]
-    )
+    assert run_command.call_args_list == [
+        call(EXPORT_COMMAND),
+        call(
+            [
+                "/bin/posit",
+                "connect",
+                "write-manifest",
+                "shiny",
+                "--overwrite",
+                "--entrypoint",
+                "app:app",
+                "--requirements-file",
+                "requirements.txt",
+                "--exclude=**",
+                ".",
+                "app.py",
+                "requirements.txt",
+                "src/nhp/capacity_conversion/capacity.py",
+            ]
+        ),
+    ]
+
+
+def test_manifest_stops_when_requirements_export_fails(mocker) -> None:
+    mocker.patch.object(deploy, "bundle_file_checks", return_value=[])
+    mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
+    run_command = mocker.patch.object(deploy, "run_command", return_value=2)
+
+    assert deploy.main(["--write-manifest"]) == 2
+    run_command.assert_called_once_with(EXPORT_COMMAND)
 
 
 @pytest.mark.parametrize(
@@ -575,10 +611,11 @@ def test_main_checks_connection_then_deploys(mocker) -> None:
         "build_deploy_command",
         return_value=["/bin/posit", "connect", "deploy"],
     )
-    run_command = mocker.patch.object(deploy, "run_command", side_effect=[0, 0])
+    run_command = mocker.patch.object(deploy, "run_command", side_effect=[0, 0, 0])
 
     assert deploy.main() == 0
     assert run_command.call_args_list == [
+        call(EXPORT_COMMAND),
         call(
             [
                 "/bin/posit",
@@ -592,7 +629,8 @@ def test_main_checks_connection_then_deploys(mocker) -> None:
     ]
 
 
-def test_main_stops_when_connection_check_fails(mocker) -> None:
+@pytest.mark.parametrize("export_status", [0, 1])
+def test_main_stops_when_preparation_fails(mocker, export_status: int) -> None:
     mocker.patch.dict(
         deploy.os.environ,
         {"CONNECT_SERVER": "https://connect.example.test"},
@@ -611,18 +649,25 @@ def test_main_stops_when_connection_check_fails(mocker) -> None:
     mocker.patch.object(deploy, "print_preflight_checks")
     mocker.patch.object(deploy, "confirm_deployment", return_value=True)
     mocker.patch.object(deploy.shutil, "which", return_value="/bin/posit")
-    run_command = mocker.patch.object(deploy, "run_command", return_value=1)
+    run_command = mocker.patch.object(
+        deploy, "run_command", side_effect=[export_status, 1]
+    )
 
     assert deploy.main() == 1
-    run_command.assert_called_once_with(
-        [
-            "/bin/posit",
-            "connect",
-            "details",
-            "--server",
-            "https://connect.example.test",
-        ]
-    )
+    expected_calls = [call(EXPORT_COMMAND)]
+    if export_status == 0:
+        expected_calls.append(
+            call(
+                [
+                    "/bin/posit",
+                    "connect",
+                    "details",
+                    "--server",
+                    "https://connect.example.test",
+                ]
+            )
+        )
+    assert run_command.call_args_list == expected_calls
 
 
 def test_describe_deployment_target_returns_validated_content_url(
@@ -958,7 +1003,10 @@ def test_main_supports_non_interactive_production_redeployment(
         "/bin/posit",
         deploy.DeploymentTarget.PROD,
     )
-    run_command.assert_called_once_with(["/bin/posit", "connect", "deploy"])
+    assert run_command.call_args_list == [
+        call(EXPORT_COMMAND),
+        call(["/bin/posit", "connect", "deploy"]),
+    ]
     verify_deployed_application.assert_called_once_with(
         "https://connect.example.test/content/app-guid/"
     )
